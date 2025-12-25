@@ -1,0 +1,247 @@
+{
+  "name": "Lead allocator",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "35121c8a-82b4-43b0-a978-8080c4f42d64",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH next_lead AS (\n  SELECT lead_id\n  FROM public.lead_queue\n  WHERE status = 'pending'\n  ORDER BY enqueued_at\n  LIMIT 1\n  FOR UPDATE SKIP LOCKED\n)\nUPDATE public.lead_queue\nSET status = 'processing'\nWHERE lead_id IN (SELECT lead_id FROM next_lead)\nRETURNING lead_id;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        208,
+        0
+      ],
+      "id": "f17c380c-6786-41b4-8283-4dd82d0e24bf",
+      "name": "Lock next lead",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id AS agent_id\nFROM public.agents\nWHERE active = true\nORDER BY random()\nLIMIT 1;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "a4498425-1fc3-432a-a9f1-b9c91eb739db",
+      "name": "Pick agent",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.assignments (\n  lead_id,\n  agent_id,\n  assigned_at,\n  routing_version\n)\nVALUES (\n  '{{ $node[\"Lock next lead\"].json.lead_id }}',\n  '{{ $node[\"Pick agent\"].json.agent_id }}',\n  now(),\n  1\n);\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1040,
+        -192
+      ],
+      "id": "3f4cc556-d1d7-446e-b74d-2adca0f87209",
+      "name": "Insert assignment",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE public.lead_queue\nSET status = 'assigned'\nWHERE lead_id = '{{ $node[\"Lock next lead\"].json.lead_id }}';\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1248,
+        -192
+      ],
+      "id": "e8f83732-9eb3-4ff2-bda6-914c8139a4ba",
+      "name": "Finalize lead",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "28f80454-ca93-4ce0-8ddc-809fa2191981",
+              "leftValue": "={{ $json.lead_id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "1287e8f8-7718-4cd1-964e-28d3af5bcb82",
+      "name": "Lead exists"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "99ca7f61-b705-40f1-97a3-c94583128785",
+              "leftValue": "={{ $json.agent_id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "b469e3dc-c7e4-4b30-ad09-28b82c7095d7",
+      "name": "Agent exists"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Lock next lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock next lead": {
+      "main": [
+        [
+          {
+            "node": "Lead exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick agent": {
+      "main": [
+        [
+          {
+            "node": "Agent exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert assignment": {
+      "main": [
+        [
+          {
+            "node": "Finalize lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead exists": {
+      "main": [
+        [
+          {
+            "node": "Pick agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent exists": {
+      "main": [
+        [
+          {
+            "node": "Insert assignment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b9d0d418-ed8b-4c31-9b32-75bb59f3a0da",
+  "meta": {
+    "instanceId": "e7cb993ac6617061a443372cd7624c298748439494e4f41aad016e2b2b70f378"
+  },
+  "id": "AsJqeHYWU9nWPeIF",
+  "tags": []
+}

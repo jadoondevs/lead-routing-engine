@@ -1,0 +1,255 @@
+{
+  "name": "Ingest leads",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "83549c38-2334-4086-8006-4ce29e043ba9",
+      "name": "Webhook",
+      "webhookId": "0576b665-dffc-41bb-854b-c9dceac7619c"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c46782e9-54b1-4a21-b953-2e1f189604b1",
+              "name": "phone",
+              "value": "={{ $json.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "a8fbbc96-6137-4c4f-9168-621fabf12bc7",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "5276b6c2-34a3-4de3-b3c9-35a993f3cc96",
+              "name": "lead_type",
+              "value": "={{ $json.lead_type }}",
+              "type": "string"
+            },
+            {
+              "id": "b5ce3b26-6fc3-4718-8ac9-06b072b52746",
+              "name": "lead_source",
+              "value": "={{ $json.lead_source }}",
+              "type": "string"
+            },
+            {
+              "id": "c3b7bd2c-e78c-4f0c-bcb9-06a464541d7c",
+              "name": "email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "00516547-771e-4ec8-a8ca-8c0d6628be48",
+              "name": "",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        0
+      ],
+      "id": "41797451-60d8-4b39-89de-d1d82a0c084c",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into public.leads (\n  phone,\n  name,\n  lead_type,\n  lead_source,\n  email\n)\nvalues (\n  '{{$json.phone}}',\n  '{{$json.name}}',\n  '{{$json.lead_type}}',\n  '{{$json.lead_source}}',\n  '{{$json.email}}'\n)\non conflict (phone) do update set\n  last_seen_at = now()\nreturning id;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        832,
+        0
+      ],
+      "id": "9d7b97fe-16b0-4970-be03-20c36e28098f",
+      "name": "Execute a SQL query(leads)",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into public.lead_queue (lead_id)\nvalues ('{{$json.id}}')\non conflict do nothing;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "be7a87ef-2578-4ac9-b54c-4ba5f1f2ad0b",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body ?? $json;\n\nfunction cleanString(value) {\n  if (!value) return null;\n  return String(value).trim();\n}\n\nfunction normalizePhone(phone) {\n  if (!phone) return null;\n  return phone.replace(/[^\\d]/g, '');\n}\n\nreturn {\n  phone: normalizePhone(body.phone),\n  name: cleanString(body.name),\n  email: body.email ? body.email.toLowerCase().trim() : null,\n  lead_type: cleanString(body.lead_type) ?? 'general',\n  lead_source: cleanString(body.lead_source) ?? 'unknown'\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "8a6d071e-101a-4368-b8a2-75b68cf24230",
+      "name": "Normalize node"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7c2a8014-cbb2-46d8-ac2b-ecdb7ee66a0c",
+              "leftValue": "={{Boolean($json.phone && $json.name)}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7f9079d7-6898-45d1-82e8-a5477d17d6d2",
+              "leftValue": "={{Boolean($json.phone && $json.phone.length >= 8)}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "c35d40da-b6e8-43a5-8044-eab6e66da9e9",
+              "leftValue": "={{Boolean(!$json.email || $json.email.includes('@'))}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "01865b25-92b5-45ad-a1d1-07c009534562",
+      "name": "Validate"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query(leads)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query(leads)": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize node": {
+      "main": [
+        [
+          {
+            "node": "Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ba071484-8e58-4657-ba2e-95c0b749a29b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e7cb993ac6617061a443372cd7624c298748439494e4f41aad016e2b2b70f378"
+  },
+  "id": "hnRM3RtoBlzIo55n",
+  "tags": []
+}
