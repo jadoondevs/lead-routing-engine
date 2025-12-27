@@ -1,0 +1,374 @@
+{
+  "name": "Lead Allocator (Production)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "allocate-next",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f3307569-5bce-42fa-b80a-e05c2e7ddbc0",
+      "name": "Allocate Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        368
+      ],
+      "webhookId": "08268a6f-7d26-4e2e-af28-ae387cf73972"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.lead_id !== undefined }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d9bdb8cf-112b-4e37-a761-2db08b7c237d",
+      "name": "Lead exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        48,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.agent_id !== undefined }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a3c7db2-72fd-47fb-9949-a7b5e0cd8466",
+      "name": "Agent exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        448,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE agents\nSET active_leads = active_leads + 1\nWHERE id = '{{ $node[\"Pick agent1\"].json.agent_id }}';",
+        "options": {}
+      },
+      "id": "b22a726f-d447-449a-b5c6-f0c4e1422064",
+      "name": "Increment agent load",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        848,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO assignment_log (lead_id, agent_id, routing_version, reason)\nVALUES ('{{ $node[\"Lock next lead1\"].json.lead_id }}', '{{ $node[\"Pick agent1\"].json.agent_id }}', 1, '{\"strategy\":\"least_load\"}');",
+        "options": {}
+      },
+      "id": "f9ac3cd9-75ea-4dcd-9033-1c4d9cff2759",
+      "name": "Assignment log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"lead_id\": \"{{ $node['Lock next lead1'].json.lead_id }}\",\n  \"agent_id\": \"{{ $node['Pick agent1'].json.agent_id }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "f838c344-38ea-41b1-bd50-4eff64cd7e3c",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1456,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH next_lead AS (\n  SELECT lead_id\n  FROM lead_queue\n  WHERE status = 'pending'\n  ORDER BY enqueued_at\n  LIMIT 1\n  FOR UPDATE SKIP LOCKED\n)\nUPDATE lead_queue\nSET status = 'processing'\nFROM next_lead\nWHERE lead_queue.lead_id = next_lead.lead_id\nRETURNING lead_queue.lead_id;\n",
+        "options": {}
+      },
+      "id": "40049eb9-5d8b-428e-b0c3-c7b4d0b15a58",
+      "name": "Lock next lead1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        368
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id AS agent_id\nFROM agents\nWHERE active = true\n  AND active_leads < max_active_leads\nORDER BY active_leads ASC\nLIMIT 1;",
+        "options": {}
+      },
+      "id": "bda2c5cc-7cbe-435a-8eff-069505c2682d",
+      "name": "Pick agent1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        240,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO assignments (lead_id, agent_id, routing_version)\nVALUES ('{{ $node[\"Lock next lead1\"].json.lead_id }}', '{{ $node[\"Pick agent1\"].json.agent_id }}', 1);",
+        "options": {}
+      },
+      "id": "5966fdae-ac7d-4eb8-b939-cd678562f2ee",
+      "name": "Insert assignment1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        640,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads\nSET status = 'assigned', last_seen_at = now()\nWHERE id = '{{ $node[\"Lock next lead1\"].json.lead_id }}';",
+        "options": {}
+      },
+      "id": "c5bf37fb-70cf-4d5b-8d3e-d5b723d271d6",
+      "name": "Finalize lead1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": false,\n  \"message\": \"No available agents\"\n}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        416
+      ],
+      "id": "95273a8a-ea8a-48af-a394-648579bfd4af",
+      "name": "no Agent exists"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": false,\n  \"message\": \"No pending leads\"\n}",
+        "options": {
+          "responseCode": 204
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        240,
+        448
+      ],
+      "id": "7c199000-7785-4efd-811e-948bb92d823f",
+      "name": "No lead exists"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Allocate Trigger": {
+      "main": [
+        [
+          {
+            "node": "Lock next lead1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead exists?": {
+      "main": [
+        [
+          {
+            "node": "Pick agent1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No lead exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent exists?": {
+      "main": [
+        [
+          {
+            "node": "Insert assignment1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "no Agent exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment agent load": {
+      "main": [
+        [
+          {
+            "node": "Finalize lead1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assignment log": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock next lead1": {
+      "main": [
+        [
+          {
+            "node": "Lead exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick agent1": {
+      "main": [
+        [
+          {
+            "node": "Agent exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert assignment1": {
+      "main": [
+        [
+          {
+            "node": "Increment agent load",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize lead1": {
+      "main": [
+        [
+          {
+            "node": "Assignment log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ae2d1161-37d4-4278-afb7-88aab8135ee9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e7cb993ac6617061a443372cd7624c298748439494e4f41aad016e2b2b70f378"
+  },
+  "id": "AsJqeHYWU9nWPeIF",
+  "tags": []
+}

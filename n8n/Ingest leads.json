@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "lead-intake",
+        "responseMode": "responseNode",
         "options": {}
       },
       "type": "n8n-nodes-base.webhook",
@@ -64,53 +65,11 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        624,
-        0
+        1024,
+        -144
       ],
       "id": "41797451-60d8-4b39-89de-d1d82a0c084c",
       "name": "Edit Fields"
-    },
-    {
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "insert into public.leads (\n  phone,\n  name,\n  lead_type,\n  lead_source,\n  email\n)\nvalues (\n  '{{$json.phone}}',\n  '{{$json.name}}',\n  '{{$json.lead_type}}',\n  '{{$json.lead_source}}',\n  '{{$json.email}}'\n)\non conflict (phone) do update set\n  last_seen_at = now()\nreturning id;\n",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        832,
-        0
-      ],
-      "id": "9d7b97fe-16b0-4970-be03-20c36e28098f",
-      "name": "Execute a SQL query(leads)",
-      "credentials": {
-        "postgres": {
-          "id": "bKPemJ9d9SCuyz9L",
-          "name": "Postgres account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "insert into public.lead_queue (lead_id)\nvalues ('{{$json.id}}')\non conflict do nothing;\n",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        1040,
-        0
-      ],
-      "id": "be7a87ef-2578-4ac9-b54c-4ba5f1f2ad0b",
-      "name": "Execute a SQL query",
-      "credentials": {
-        "postgres": {
-          "id": "bKPemJ9d9SCuyz9L",
-          "name": "Postgres account"
-        }
-      }
     },
     {
       "parameters": {
@@ -120,8 +79,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        208,
-        0
+        656,
+        -16
       ],
       "id": "8a6d071e-101a-4368-b8a2-75b68cf24230",
       "name": "Normalize node"
@@ -176,11 +135,176 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        416,
-        0
+        864,
+        128
       ],
       "id": "01865b25-92b5-45ad-a1d1-07c009534562",
       "name": "Validate"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": true,\n  \"message\": \"Lead accepted\"\n}\n",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2128,
+        16
+      ],
+      "id": "13379e2a-6e02-467b-8125-02046babb585",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": false,\n  \"message\": \"Invalid API key\"\n}\n",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        624,
+        240
+      ],
+      "id": "0f358cf4-fcfd-4b5a-b790-5e4d0f45d309",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO assignment_log (lead_id, reason)\nVALUES (\n  '{{ $node[\"insert into leads\"].json.id }}',\n  jsonb_build_object(\n    'event', 're-submission',\n    'source', '{{ $node[\"Edit Fields\"].json.lead_source }}'\n  )\n);\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1584,
+        -80
+      ],
+      "id": "7776c1c7-cd62-4952-bed6-5ba915c96e17",
+      "name": "Log repeat submission",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.leads (\n  phone,\n  name,\n  lead_type,\n  lead_source,\n  email\n)\nVALUES (\n  '{{ $json.phone }}',\n  '{{ $json.name }}',\n  '{{ $json.lead_type }}',\n  '{{ $json.lead_source }}',\n  '{{ $json.email }}'\n)\nON CONFLICT (phone) DO UPDATE\nSET\n  last_seen_at = now()\nRETURNING\n  id,\n  (xmax <> 0) AS is_update;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1232,
+        224
+      ],
+      "id": "9d7b97fe-16b0-4970-be03-20c36e28098f",
+      "name": "insert into leads",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_queue (lead_id)\nVALUES ('{{ $node[\"insert into leads\"].json.id }}')\nON CONFLICT DO NOTHING;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1872,
+        -96
+      ],
+      "id": "be7a87ef-2578-4ac9-b54c-4ba5f1f2ad0b",
+      "name": "insert into lead_queue",
+      "credentials": {
+        "postgres": {
+          "id": "bKPemJ9d9SCuyz9L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "93d982c0-6503-4a38-8ddb-f2a9c35d444d",
+              "leftValue": "={{ $json.headers[\"x-api-key\"] }}",
+              "rightValue": "abxyz_laa_secure_dEv_KEY",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        352,
+        48
+      ],
+      "id": "5623c594-a8e5-4560-b536-3c1a34037edd",
+      "name": "checking api"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6cbb0dfe-dbb5-4412-8994-ba60eb346663",
+              "leftValue": "={{ $json.is_update === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1440,
+        224
+      ],
+      "id": "c471e5e5-0b75-49b0-b024-adfe6d8452c1",
+      "name": "If"
     }
   ],
   "pinData": {},
@@ -189,7 +313,7 @@
       "main": [
         [
           {
-            "node": "Normalize node",
+            "node": "checking api",
             "type": "main",
             "index": 0
           }
@@ -200,18 +324,7 @@
       "main": [
         [
           {
-            "node": "Execute a SQL query(leads)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Execute a SQL query(leads)": {
-      "main": [
-        [
-          {
-            "node": "Execute a SQL query",
+            "node": "insert into leads",
             "type": "main",
             "index": 0
           }
@@ -239,13 +352,85 @@
           }
         ]
       ]
+    },
+    "Log repeat submission": {
+      "main": [
+        [
+          {
+            "node": "insert into lead_queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "insert into leads": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "insert into lead_queue": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "checking api": {
+      "main": [
+        [
+          {
+            "node": "Normalize node",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Log repeat submission",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "insert into lead_queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
   },
-  "versionId": "ba071484-8e58-4657-ba2e-95c0b749a29b",
+  "versionId": "01ce7e4c-6da4-48c9-85fd-863a995cc450",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "e7cb993ac6617061a443372cd7624c298748439494e4f41aad016e2b2b70f378"

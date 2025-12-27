@@ -1,0 +1,30 @@
+:root {
+  --bg: #0b1220;
+  --panel: #111827;
+  --card: #0f172a;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #e5e7eb;
+  --muted: #9ca3af;
+  --accent: #22c55e;
+  --accent-dark: #16a34a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background: radial-gradient(
+    circle at top,
+    #0f172a 0%,
+    #020617 70%
+  );
+  color: var(--text);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
